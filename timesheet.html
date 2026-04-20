@@ -3,21 +3,22 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Generador de Hoja de Horas Pro v3</title>
+    <title>Generador de Hoja de Horas Pro v5</title>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: system-ui, sans-serif; background: #f5f5f5; color: #1a1a1a; padding: 2rem 1rem; }
-        .wrap { max-width: 900px; margin: 0 auto; }
+        .wrap { max-width: 950px; margin: 0 auto; }
         h1 { font-size: 22px; font-weight: 500; margin-bottom: 1.5rem; }
         h3 { font-size: 11px; font-weight: 500; color: #666; margin-bottom: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; }
         .section { background: #fff; border: 1px solid #e0e0e0; border-radius: 12px; padding: 1.25rem; margin-bottom: 1rem; }
         .row { display: flex; gap: 12px; margin-bottom: 10px; align-items: center; flex-wrap: wrap; }
         label { font-size: 13px; color: #555; min-width: 100px; }
-        input[type=number], input[type=text], select { font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 1px solid #ccc; background: #fafafa; color: #1a1a1a; }
+        input[type=number], input[type=text], select { font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 1px solid #ccc; background: #fafafa; }
         .project-row, .special-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
         .remove-btn { font-size: 13px; color: #c0392b; cursor: pointer; background: none; border: none; padding: 4px 8px; border-radius: 6px; }
         .add-btn { font-size: 13px; color: #1a73e8; cursor: pointer; background: none; border: 1px solid #1a73e8; padding: 6px 12px; border-radius: 8px; margin-top: 4px; }
+        .add-btn:disabled { color: #ccc; border-color: #eee; cursor: not-allowed; }
         .badge { font-size: 13px; font-weight: 500; padding: 4px 10px; border-radius: 8px; }
         .ok { background: #e6f4ea; color: #1e7e34; }
         .bad { background: #fdecea; color: #c0392b; }
@@ -27,7 +28,8 @@
         table { border-collapse: collapse; font-size: 11px; width: 100%; }
         td, th { border: 1px solid #e0e0e0; padding: 6px; text-align: center; }
         th { background: #f5f5f5; }
-        .help-text { font-size: 11px; color: #888; margin-bottom: 8px; }
+        .altro-row { background: #f9f9f9; font-style: italic; }
+        .warning-text { font-size: 11px; color: #c0392b; margin-top: 5px; display: none; }
     </style>
 </head>
 <body>
@@ -41,14 +43,11 @@
             <select id="month" onchange="generatePreview()"></select>
             <input type="number" id="year" value="2026" style="width:80px;" onchange="generatePreview()">
             <label>Horas/día</label>
-            <input type="number" id="hoursPerDay" value="8" style="width:60px;">
+            <input type="number" id="hoursPerDay" value="8" step="0.25" style="width:70px;">
         </div>
         <div class="row">
             <label>Festivos (Días)</label>
-            <div style="flex:1">
-                <input type="text" id="custom-holidays" placeholder="Ej: 1, 6, 15, 25" style="width:100%" oninput="generatePreview()">
-                <p class="help-text">Indica los días festivos del mes actual separados por comas.</p>
-            </div>
+            <input type="text" id="custom-holidays" placeholder="Ej: 1, 6, 15" style="flex:1" oninput="generatePreview()">
         </div>
     </div>
 
@@ -63,9 +62,10 @@
     </div>
 
     <div class="section">
-        <h3>3. Días especiales (Vacaciones, Permisos, 100%)</h3>
+        <h3>3. Días especiales</h3>
         <div id="special-list"></div>
-        <button class="add-btn" onclick="addSpecial()">+ Añadir día especial</button>
+        <button class="add-btn" id="add-special-btn" onclick="addSpecial()">+ Añadir día especial</button>
+        <p id="special-warning" class="warning-text">Asigna un nombre a tus proyectos para habilitar esta opción.</p>
     </div>
 
     <div class="row">
@@ -80,7 +80,9 @@
 <script>
 let projects = [], specials = [];
 
-// Inicializar Meses
+function roundToQuarter(n) { return Math.round(n * 4) / 4; }
+
+// Setup inicial de meses
 const months = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
 const monthSelect = document.getElementById('month');
 months.forEach((m, i) => {
@@ -91,29 +93,20 @@ months.forEach((m, i) => {
 });
 monthSelect.value = new Date().getMonth() + 1;
 
-// --- GESTIÓN DE PROYECTOS ---
+// --- PROYECTOS ---
 function addProject(name = '', pct = 0) {
-    // Si se intenta añadir un proyecto vacío cuando ya existe uno sin nombre, evitamos duplicados de "vacíos"
-    if (projects.some(p => p.name.trim() === "" && name === "")) {
-        alert("Ya tienes un proyecto nuevo pendiente de nombrar.");
-        return;
-    }
+    if (projects.some(p => p.name.trim() === "" && name === "")) return;
     const id = 'p' + Date.now();
     projects.push({id, name, pct});
     renderProjects();
-}
-
-function removeProject(id) {
-    projects = projects.filter(p => p.id !== id);
-    renderProjects();
-    updateSpecialSelectors();
+    checkSpecialCapability();
 }
 
 function renderProjects() {
     const list = document.getElementById('projects-list');
     list.innerHTML = projects.map(p => `
         <div class="project-row">
-            <input type="text" placeholder="Nombre único" value="${p.name}" onchange="updatePName('${p.id}', this.value)"/>
+            <input type="text" placeholder="Nombre requerido" value="${p.name}" oninput="updatePName('${p.id}', this.value)"/>
             <input type="number" placeholder="%" value="${p.pct||''}" style="width:70px" oninput="updatePPct('${p.id}', parseFloat(this.value)||0)"/>
             <button class="remove-btn" onclick="removeProject('${p.id}')">✕</button>
         </div>`).join('');
@@ -121,22 +114,23 @@ function renderProjects() {
 }
 
 function updatePName(id, value) {
-    const val = value.trim();
-    // Validar si el nombre ya existe en OTRO proyecto
-    if (projects.some(p => p.id !== id && p.name.toLowerCase() === val.toLowerCase() && val !== "")) {
-        alert("Este nombre de proyecto ya existe. Por favor, usa uno distinto.");
-        renderProjects(); // Revertir visualmente
-        return;
-    }
     const p = projects.find(x => x.id === id);
-    if (p) p.name = val;
-    updateSpecialSelectors();
+    if (p) p.name = value.trim();
+    checkSpecialCapability();
+    updateSpecialSelectors(); // Actualiza combos de días especiales en tiempo real
 }
 
 function updatePPct(id, value) {
     const p = projects.find(x => x.id === id);
     if (p) p.pct = value;
     updateTotal();
+}
+
+function removeProject(id) {
+    projects = projects.filter(p => p.id !== id);
+    renderProjects();
+    checkSpecialCapability();
+    updateSpecialSelectors();
 }
 
 function updateTotal() {
@@ -146,69 +140,69 @@ function updateTotal() {
     b.className = 'badge ' + (Math.abs(t - 100) < 0.01 ? 'ok' : 'bad');
 }
 
-// --- GESTIÓN DE DÍAS ESPECIALES ---
-function addSpecial() {
-    if (projects.length === 0 || projects.every(p => p.name.trim() === "")) {
-        alert("Debes tener al menos un proyecto con nombre antes de añadir días especiales.");
-        return;
+// --- DÍAS ESPECIALES ---
+function checkSpecialCapability() {
+    const validProjects = projects.filter(p => p.name.trim() !== "");
+    const btn = document.getElementById('add-special-btn');
+    const warn = document.getElementById('special-warning');
+    
+    if (validProjects.length === 0) {
+        btn.disabled = true;
+        warn.style.display = "block";
+    } else {
+        btn.disabled = false;
+        warn.style.display = "none";
     }
-    const id = 's' + Date.now();
-    specials.push({id, day: '', type: 'holiday', project: projects[0].name, hours: 0});
-    renderSpecials();
 }
 
-function removeSpecial(id) {
-    specials = specials.filter(s => s.id !== id);
+function addSpecial() {
+    const validProjects = projects.filter(p => p.name.trim() !== "");
+    if (validProjects.length === 0) return;
+
+    const id = 's' + Date.now();
+    specials.push({id, day: '', type: 'holiday', project: validProjects[0].name, hours: 0});
     renderSpecials();
 }
 
 function renderSpecials() {
     const list = document.getElementById('special-list');
     list.innerHTML = specials.map(s => `
-        <div class="special-row" id="row-${s.id}">
+        <div class="special-row">
             <input type="number" placeholder="Día" value="${s.day}" style="width:60px" onchange="updateSDay('${s.id}', this.value)"/>
             <select onchange="updateSType('${s.id}', this.value)">
-                <option value="holiday" ${s.type==='holiday'?'selected':''}>Vacación</option>
+                <option value="holiday" ${s.type==='holiday'?'selected':''}>Festivo/Vacación</option>
                 <option value="permit" ${s.type==='permit'?'selected':''}>Permiso parcial</option>
                 <option value="fullproject" ${s.type==='fullproject'?'selected':''}>100% Proyecto</option>
             </select>
-            <div id="extra-${s.id}" style="display:inline-block">
-                ${renderSpecialExtra(s)}
-            </div>
+            <div id="extra-${s.id}" style="display:inline-block">${renderSpecialExtra(s)}</div>
             <button class="remove-btn" onclick="removeSpecial('${s.id}')">✕</button>
         </div>`).join('');
 }
 
 function renderSpecialExtra(s) {
-    if (s.type === 'permit') {
-        return `<input type="number" placeholder="Horas" value="${s.hours||''}" style="width:70px" oninput="updateSValue('${s.id}','hours',parseFloat(this.value)||0)"/>`;
-    }
+    if (s.type === 'permit') return `<input type="number" step="0.25" placeholder="Horas" value="${s.hours||''}" style="width:70px" oninput="updateSValue('${s.id}','hours',parseFloat(this.value)||0)"/>`;
     if (s.type === 'fullproject') {
-        const options = projects.filter(p => p.name.trim() !== "").map(p => 
-            `<option value="${p.name}" ${s.project === p.name ? 'selected' : ''}>${p.name}</option>`
-        ).join('');
-        return `<select onchange="updateSValue('${s.id}','project',this.value)">${options}</select>`;
+        // AQUÍ LA CLAVE: Solo filtramos proyectos con nombre real
+        const validProjects = projects.filter(p => p.name.trim() !== "");
+        const opts = validProjects.map(p => `<option value="${p.name}" ${s.project === p.name ? 'selected' : ''}>${p.name}</option>`).join('');
+        return `<select onchange="updateSValue('${s.id}','project',this.value)">${opts}</select>`;
     }
     return '';
 }
 
 function updateSDay(id, value) {
-    const day = value.trim();
-    if (specials.some(s => s.id !== id && s.day === day && day !== "")) {
-        alert("Ya existe un registro para el día " + day);
+    if (specials.some(s => s.id !== id && s.day === value && value !== "")) {
+        alert("Día duplicado.");
         renderSpecials();
         return;
     }
     const s = specials.find(x => x.id === id);
-    if (s) s.day = day;
+    if (s) s.day = value;
 }
 
 function updateSType(id, value) {
     const s = specials.find(x => x.id === id);
-    if (s) {
-        s.type = value;
-        document.getElementById(`extra-${id}`).innerHTML = renderSpecialExtra(s);
-    }
+    if (s) { s.type = value; renderSpecials(); }
 }
 
 function updateSValue(id, field, value) {
@@ -216,77 +210,93 @@ function updateSValue(id, field, value) {
     if (s) s[field] = value;
 }
 
+function removeSpecial(id) {
+    specials = specials.filter(s => s.id !== id);
+    renderSpecials();
+}
+
 function updateSpecialSelectors() {
     specials.forEach(s => {
         if (s.type === 'fullproject') {
-            const container = document.getElementById(`extra-${s.id}`);
-            if (container) container.innerHTML = renderSpecialExtra(s);
+            const el = document.getElementById(`extra-${s.id}`);
+            if (el) el.innerHTML = renderSpecialExtra(s);
         }
     });
 }
 
-// --- CÁLCULOS Y EXPORTACIÓN ---
-function getHolidays() {
-    return document.getElementById('custom-holidays').value.split(',').map(d => parseInt(d.trim())).filter(d => !isNaN(d));
-}
-
+// --- CÁLCULOS ---
 function calcData() {
     const year = parseInt(document.getElementById('year').value);
     const month = parseInt(document.getElementById('month').value);
     const hpd = parseFloat(document.getElementById('hoursPerDay').value) || 8;
     const numDays = new Date(year, month, 0).getDate();
-    const customHolidays = getHolidays();
+    const customHolidays = document.getElementById('custom-holidays').value.split(',').map(d => parseInt(d.trim())).filter(d => !isNaN(d));
 
     const specialMap = {};
     specials.forEach(s => { if(s.day) specialMap[s.day] = s; });
 
-    const workDays = [];
+    let workDays = [];
+    let altroData = { name: "Altro/Otros", days: {}, total: 0 };
+    let hasAltro = false;
+
     for (let d = 1; d <= numDays; d++) {
         const date = new Date(year, month - 1, d);
         const isWeekend = (date.getDay() === 0 || date.getDay() === 6);
         const isHoli = customHolidays.includes(d);
-        const isSpecHoli = (specialMap[d] && specialMap[d].type === 'holiday');
-        if (!isWeekend && !isHoli && !isSpecHoli) workDays.push(d);
+        const sp = specialMap[d];
+
+        if (isWeekend || isHoli || (sp && sp.type === 'holiday')) {
+            if (sp && sp.type === 'holiday') {
+                altroData.days[d] = hpd;
+                altroData.total += hpd;
+                hasAltro = true;
+            }
+        } else {
+            workDays.push(d);
+            if (sp && sp.type === 'permit') {
+                altroData.days[d] = roundToQuarter(sp.hours);
+                altroData.total += altroData.days[d];
+                hasAltro = true;
+            }
+        }
     }
 
     const dayAvail = {};
     workDays.forEach(d => {
         const sp = specialMap[d];
-        dayAvail[d] = (sp && sp.type === 'permit') ? Math.max(0, hpd - sp.hours) : hpd;
+        const permitH = (sp && sp.type === 'permit') ? roundToQuarter(sp.hours) : 0;
+        dayAvail[d] = hpd - permitH;
     });
 
-    const totalWorkHours = Object.values(dayAvail).reduce((a, b) => a + b, 0);
+    const totalAvailMonth = Object.values(dayAvail).reduce((a, b) => a + b, 0);
 
-    const result = projects.map(p => {
-        const pct = p.pct / 100;
-        const targetHours = totalWorkHours * pct;
+    const result = projects.filter(p => p.name.trim() !== "").map(p => {
+        const target = totalAvailMonth * (p.pct / 100);
         const row = { name: p.name, days: {}, total: 0 };
         const fullDays = specials.filter(s => s.type === 'fullproject' && s.project === p.name).map(s => parseInt(s.day));
-        
-        let fixedAllocated = 0;
-        fullDays.forEach(d => { if(dayAvail[d]) { row.days[d] = dayAvail[d]; fixedAllocated += dayAvail[d]; }});
+        let fixedSum = 0;
+        fullDays.forEach(d => { if(dayAvail[d]) { row.days[d] = dayAvail[d]; fixedSum += dayAvail[d]; }});
 
-        const remain = targetHours - fixedAllocated;
-        const otherWorkDays = workDays.filter(d => !fullDays.includes(d) && !specials.some(s => s.type==='fullproject' && parseInt(s.day) === d));
-        const otherTotalAvail = otherWorkDays.reduce((s, d) => s + dayAvail[d], 0);
+        const remain = target - fixedSum;
+        const otherDays = workDays.filter(d => !fullDays.includes(d) && !specials.some(s => s.type==='fullproject' && parseInt(s.day) === d));
+        const otherSum = otherDays.reduce((s, d) => s + dayAvail[d], 0);
 
-        for (let d = 1; d <= numDays; d++) {
-            if (row.days[d] !== undefined) continue; 
-            if (otherWorkDays.includes(d) && otherTotalAvail > 0) {
-                row.days[d] = Math.round((remain * (dayAvail[d] / otherTotalAvail)) * 100) / 100;
-            } else { row.days[d] = ""; }
-        }
-        row.total = Object.values(row.days).reduce((s, v) => s + (parseFloat(v) || 0), 0);
+        otherDays.forEach(d => {
+            if (otherSum > 0) row.days[d] = roundToQuarter(remain * (dayAvail[d] / otherSum));
+        });
+
+        row.total = Object.values(row.days).reduce((a, b) => a + (parseFloat(b) || 0), 0);
         return row;
     });
 
-    return { result, year, month, numDays };
+    if (hasAltro) result.push(altroData);
+    return { result, numDays, month, year };
 }
 
 function generatePreview() {
-    const total = projects.reduce((s, p) => s + (p.pct || 0), 0);
-    if (Math.abs(total - 100) > 0.01) { showMsg("Error: El total de proyectos debe sumar 100%", "bad"); return; }
-    if (projects.some(p => p.name.trim() === "")) { showMsg("Error: Todos los proyectos deben tener nombre", "bad"); return; }
+    const totalPct = projects.reduce((s, p) => s + (p.pct || 0), 0);
+    if (Math.abs(totalPct - 100) > 0.01) { showMsg("El total debe ser 100%", "bad"); return; }
+    if (projects.some(p => p.name.trim() === "")) { showMsg("Completa los nombres de los proyectos", "bad"); return; }
     
     const { result, numDays } = calcData();
     let html = '<table><tr><th>Actividad</th>';
@@ -294,30 +304,32 @@ function generatePreview() {
     html += '<th>Total</th></tr>';
     
     result.forEach(r => {
-        html += `<tr><td style="text-align:left"><b>${r.name}</b></td>`;
-        for(let d=1; d<=numDays; d++) html += `<td>${r.days[d]}</td>`;
-        html += `<td><b>${r.total.toFixed(1)}</b></td></tr>`;
+        const isAltro = r.name === "Altro/Otros";
+        html += `<tr class="${isAltro?'altro-row':''}"><td><b>${r.name}</b></td>`;
+        for(let d=1; d<=numDays; d++) html += `<td>${r.days[d] || ""}</td>`;
+        html += `<td><b>${r.total.toFixed(2)}</b></td></tr>`;
     });
     document.getElementById('preview-box').innerHTML = html + '</table>';
     document.getElementById('excel-dl').style.display = 'inline-block';
-    showMsg("Calculado con éxito", "ok");
+    showMsg("Previsualización generada", "ok");
 }
 
 function exportToExcel() {
     const { result, year, month, numDays } = calcData();
     const data = [ ["Actividad", ...Array.from({length:numDays}, (_,i)=>i+1), "Total"] ];
     result.forEach(r => {
-        data.push([ r.name, ...Array.from({length:numDays}, (_,i)=>r.days[i+1] || null), r.total ]);
+        const row = [r.name];
+        for(let d=1; d<=numDays; d++) row.push(r.days[d] || null);
+        row.push(r.total);
+        data.push(row);
     });
     const ws = XLSX.utils.aoa_to_sheet(data);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Hoja");
-    XLSX.writeFile(wb, `Horas_${month}_${year}.xlsx`);
+    XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
+    XLSX.writeFile(wb, `Timesheet_${month}_${year}.xlsx`);
 }
 
 function showMsg(m, c) { const e = document.getElementById('msg'); e.textContent = m; e.className = 'msg ' + c; }
-
-// Inicio por defecto
 addProject("Proyecto 1", 100);
 </script>
 </body>
