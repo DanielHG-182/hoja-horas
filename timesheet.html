@@ -170,7 +170,7 @@ function renderSpecials() {
         <div class="special-row">
             <input type="number" placeholder="Día" value="${s.day}" style="width:60px" onchange="updateSDay('${s.id}', this.value)"/>
             <select onchange="updateSType('${s.id}', this.value)">
-                <option value="holiday" ${s.type==='holiday'?'selected':''}>Festivo/Vacación</option>
+                <option value="holiday" ${s.type==='holiday'?'selected':''}>Vacación</option>
                 <option value="permit" ${s.type==='permit'?'selected':''}>Permiso parcial</option>
                 <option value="fullproject" ${s.type==='fullproject'?'selected':''}>100% Proyecto</option>
             </select>
