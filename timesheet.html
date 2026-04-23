@@ -3,20 +3,19 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Generador de Hoja de Horas Pro v1.4 - Stability Update</title>
+    <title>Generador de Timesheet v1.2</title>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; color: #1e293b; padding: 2rem 1rem; line-height: 1.5; }
         .wrap { max-width: 1050px; margin: 0 auto; }
-        h1 { font-size: 24px; font-weight: 600; color: #0f172a; margin-bottom: 1.5rem; border-left: 4px solid #1a73e8; padding-left: 12px; }
-        h3 { font-size: 12px; font-weight: 700; color: #64748b; margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 0.05em; }
+        h1 { font-size: 22px; font-weight: 600; color: #0f172a; margin-bottom: 1.5rem; border-left: 4px solid #1a73e8; padding-left: 12px; }
+        h3 { font-size: 11px; font-weight: 700; color: #64748b; margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 0.05em; }
         .section { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.5rem; margin-bottom: 1.25rem; }
         .row { display: flex; gap: 16px; margin-bottom: 12px; align-items: center; flex-wrap: wrap; }
         label { font-size: 13px; font-weight: 500; color: #475569; min-width: 110px; }
-        input[type=number], input[type=text], select { font-size: 13px; padding: 8px 12px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; }
-        input:invalid { border-color: #ef4444; }
-        .project-row, .special-row { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; padding: 8px; border-radius: 8px; background: #f1f5f9; }
+        input[type=number], input[type=text], select { font-size: 13px; padding: 8px 12px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; color: #1e293b; }
+        .project-row, .special-row { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; padding: 8px 10px; border-radius: 8px; background: #f1f5f9; }
         .remove-btn { font-size: 13px; color: #ef4444; cursor: pointer; background: none; border: none; padding: 4px 8px; }
         .add-btn { font-size: 13px; font-weight: 600; color: #1a73e8; cursor: pointer; background: #fff; border: 1px dashed #1a73e8; padding: 8px 16px; border-radius: 8px; }
         .add-btn:disabled { color: #94a3b8; border-color: #e2e8f0; cursor: not-allowed; }
@@ -29,14 +28,21 @@
         .preview-box { margin-top: 1.5rem; overflow-x: auto; background: white; border: 1px solid #e2e8f0; border-radius: 12px; }
         table { border-collapse: collapse; font-size: 11px; width: 100%; min-width: 800px; }
         td, th { border: 1px solid #e2e8f0; padding: 8px 4px; text-align: center; }
-        th { background: #f8fafc; color: #475569; }
-        .altro-row { background: #fdf2f8; font-style: italic; color: #9d174d; }
-        .msg { font-size: 13px; margin-top: 15px; padding: 10px; border-radius: 8px; display: none; }
+        th { background: #f8fafc; color: #475569; font-weight: 600; }
+        .altro-row td { background: #fdf2f8; color: #9d174d; font-style: italic; }
+        .overtime-row td { background: #eff6ff; color: #1d4ed8; font-style: italic; }
+        .msg { font-size: 13px; margin-top: 15px; padding: 10px 14px; border-radius: 8px; display: none; }
+        .msg.ok { background: #dcfce7; color: #166534; }
+        .msg.bad { background: #fee2e2; color: #991b1b; }
+        .legend { font-size: 12px; color: #64748b; margin-bottom: 14px; display: flex; flex-wrap: wrap; gap: 10px; }
+        .tag { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 12px; }
+        .tag-orange { background: #fef3c7; color: #92400e; }
+        .tag-blue { background: #dbeafe; color: #1e40af; }
     </style>
 </head>
 <body>
 <div class="wrap">
-    <h1>Generador de Timesheet V1.1</h1>
+    <h1>Generador de Timesheet v1.2</h1>
 
     <div class="section">
         <h3>1. Configuración de Tiempo</h3>
@@ -65,6 +71,12 @@
 
     <div class="section">
         <h3>3. Días Especiales e Imputaciones Fijas</h3>
+        <div class="legend">
+            <span><span class="tag tag-orange">Vacaciones</span> día no trabajado → Altro/Otros</span>
+            <span><span class="tag tag-orange">Permiso parcial</span> horas reducidas → Altro/Otros</span>
+            <span><span class="tag tag-blue">Festivo trabajado</span> festivo con horas reales a proyecto</span>
+            <span><span class="tag tag-blue">Horas extra</span> horas sobre el límite diario → fila separada</span>
+        </div>
         <div id="special-list"></div>
         <button class="add-btn" id="add-special-btn" onclick="addSpecial()">+ Añadir Día Especial</button>
     </div>
@@ -73,17 +85,16 @@
         <button id="preview-btn" class="gen-btn" onclick="generatePreview()">Calcular y Previsualizar</button>
         <button id="excel-dl" class="gen-btn excel-btn" onclick="exportToExcel()" style="display:none;">Exportar a Excel (.xlsx)</button>
     </div>
-    
+
     <div id="msg" class="msg"></div>
     <div id="preview-box" class="preview-box"></div>
 </div>
 
+<script src="projects.js"></script>
 <script>
 let projects = [], specials = [];
 
-function roundToQuarter(n) { 
-    return Math.round(n * 4) / 4; 
-}
+function roundQ(n) { return Math.round(n * 4) / 4; }
 
 const months = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
 const monthSelect = document.getElementById('month');
@@ -94,355 +105,352 @@ months.forEach((m, i) => {
 });
 monthSelect.value = new Date().getMonth() + 1;
 
-// --- PROJECT MANAGEMENT (Optimized for Focus) ---
-function addProject(name = '', pct = 0) {
-    const id = 'p' + Date.now();
-    projects.push({id, name, pct});
-    renderProjects();
-    runValidation();
-}
-
-function renderProjects() {
-    const list = document.getElementById('projects-list');
-    list.innerHTML = projects.map(p => `
-        <div class="project-row" id="row-${p.id}">
-            <input type="text" placeholder="Nombre de actividad (obligatorio)" value="${p.name}" 
-                oninput="updateProjectData('${p.id}', 'name', this.value)"/>
-            <input type="number" placeholder="%" value="${p.pct}" style="width:80px" 
-                oninput="updateProjectData('${p.id}', 'pct', parseFloat(this.value)||0)"/>
-            <button class="remove-btn" onclick="removeProject('${p.id}')">Eliminar</button>
-        </div>`).join('');
-}
+function getProjectsForUser() { return PROJECT_CATALOG; }
 
 function updateProjectData(id, field, value) {
     const p = projects.find(x => x.id === id);
-    if (p) p[field] = value;
-    runValidation();
-    if (field === 'name') syncSpecialSelectors();
+    if (!p) return;
+    if (field === 'code') {
+        const match = PROJECT_CATALOG.find(c => c.code === value);
+        if (match) { p.code = match.code; p.name = `${match.code} - ${match.name}`; }
+    } else { p[field] = value; }
+    runValidation(); syncSpecialSelectors();
+    document.getElementById('preview-box').innerHTML = '';
+    document.getElementById('excel-dl').style.display = 'none';
 }
 
 function removeProject(id) {
     projects = projects.filter(p => p.id !== id);
-    renderProjects();
-    runValidation();
-    syncSpecialSelectors();
+    renderProjects(); runValidation(); syncSpecialSelectors();
+    document.getElementById('preview-box').innerHTML = '';
+    document.getElementById('excel-dl').style.display = 'none';
 }
 
-// --- VALIDATION CORE ---
 function runValidation() {
-    let isValid = true;
-    let errorMsg = "";
+    let isValid = true, errorMsg = '';
     const totalPct = projects.reduce((s, p) => s + (p.pct || 0), 0);
-    const names = projects.map(p => p.name.trim().toLowerCase());
-    const hasEmptyName = names.some(n => n === "");
-    const hasDuplicates = names.some((n, idx) => n !== "" && names.indexOf(n) !== idx);
-
-    // Update Badge
+    const codes = projects.map(p => p.code || '');
+    const hasEmptyName = codes.some(c => c === '');
+    const hasDuplicates = codes.some((c, idx) => c !== '' && codes.indexOf(c) !== idx);
     const b = document.getElementById('total-badge');
     b.textContent = totalPct.toFixed(1) + '%';
-    
-    if (totalPct > 100.01) {
-        isValid = false;
-        errorMsg = "El porcentaje total no puede superar el 100%.";
-        b.className = 'badge bad';
-    } else {
-        b.className = 'badge ok';
-    }
-
-    if (hasEmptyName) {
-        isValid = false;
-        errorMsg = "Todos los proyectos deben tener un nombre.";
-    }
-
-    if (hasDuplicates) {
-        isValid = false;
-        errorMsg = "No se permiten nombres de proyectos duplicados.";
-    }
-
-    // Special capability
-    document.getElementById('add-special-btn').disabled = (projects.filter(p => p.name.trim() !== "").length === 0);
-
-    // Global Buttons
+    if (totalPct > 100.01) { isValid = false; errorMsg = 'El porcentaje total no puede superar el 100%.'; b.className = 'badge bad'; }
+    else { b.className = 'badge ok'; }
+    if (hasEmptyName) { isValid = false; errorMsg = 'Todos los proyectos deben tener un nombre.'; }
+    if (hasDuplicates) { isValid = false; errorMsg = 'No se permiten proyectos duplicados.'; }
+    document.getElementById('add-special-btn').disabled = (projects.filter(p => p.name.trim() !== '').length === 0);
     document.getElementById('preview-btn').disabled = !isValid;
-    const excelBtn = document.getElementById('excel-dl');
-    if (!isValid) {
-        excelBtn.disabled = true;
-        if (errorMsg) showNotification(errorMsg, "bad");
-    } else {
-        excelBtn.disabled = false;
-        hideNotification();
-    }
-    
+    const eb = document.getElementById('excel-dl');
+    if (!isValid) { eb.disabled = true; if (errorMsg) showNotification(errorMsg, 'bad'); }
+    else { eb.disabled = false; hideNotification(); }
     return isValid;
 }
 
-// --- SPECIAL DAYS MANAGEMENT ---
-
 function addSpecial() {
-    const valid = projects.filter(p => p.name.trim() !== "");
-    if (valid.length === 0) {
-        showNotification("Primero debes añadir al menos un proyecto con nombre.", "bad");
-        return;
-    }
+    const valid = projects.filter(p => p.name.trim() !== '');
+    if (valid.length === 0) { showNotification('Primero añade al menos un proyecto.', 'bad'); return; }
     const id = 's' + Date.now();
-    // Inicializamos con el nombre del primer proyecto válido
-    specials.push({id, day: '', type: 'holiday', project: valid[0].name, hours: 0});
+    specials.push({ id, day: '', type: 'holiday', project: valid[0].name, hours: 0 });
     renderSpecials();
-    // No llamamos a preview aquí porque el día aún está vacío
 }
 
 function renderSpecials() {
     const list = document.getElementById('special-list');
     list.innerHTML = specials.map(s => `
         <div class="special-row">
-            <input type="number" placeholder="Día" value="${s.day}" style="width:70px" 
-                oninput="updateSpecialValue('${s.id}', 'day', this.value)"/>
-            <select onchange="updateSpecialType('${s.id}', this.value)">
+            <input type="number" placeholder="Día" value="${s.day}" style="width:65px"
+                oninput="updateSpecialValue('${s.id}','day',this.value)"/>
+            <select onchange="updateSpecialType('${s.id}',this.value)">
                 <option value="holiday" ${s.type==='holiday'?'selected':''}>Vacaciones</option>
-                <option value="permit" ${s.type==='permit'?'selected':''}>Permiso Parcial (Otros)</option>
+                <option value="permit" ${s.type==='permit'?'selected':''}>Permiso parcial (Otros)</option>
                 <option value="fullproject" ${s.type==='fullproject'?'selected':''}>100% Proyecto</option>
+                <option value="workday_on_holiday" ${s.type==='workday_on_holiday'?'selected':''}>Festivo trabajado</option>
+                <option value="overtime" ${s.type==='overtime'?'selected':''}>Horas extra</option>
             </select>
-            <div id="extra-${s.id}" style="display:inline-block">${renderSpecialExtra(s)}</div>
-            <button class="remove-btn" onclick="removeSpecial('${s.id}')">✕</button>
+            <div id="extra-${s.id}" style="display:inline-flex;gap:6px;align-items:center">${renderSpecialExtra(s)}</div>
+            <button class="remove-btn" onclick="removeSpecial('${s.id}')">✕ Eliminar</button>
         </div>`).join('');
 }
 
 function renderSpecialExtra(s) {
+    const valid = projects.filter(p => p.name.trim() !== '');
+    const opts = valid.map(p => `<option value="${p.name}" ${s.project === p.name ? 'selected' : ''}>${p.name}</option>`).join('');
     if (s.type === 'permit') {
-        return `<input type="number" step="0.25" placeholder="Horas" value="${s.hours||''}" style="width:85px" 
-                oninput="updateSpecialValue('${s.id}','hours',parseFloat(this.value)||0)"/>`;
+        return `<input type="number" step="0.25" placeholder="Horas" value="${s.hours||''}" style="width:85px"
+            oninput="updateSpecialValue('${s.id}','hours',parseFloat(this.value)||0)"/>`;
     }
     if (s.type === 'fullproject') {
-        const valid = projects.filter(p => p.name.trim() !== "");
-        const opts = valid.map(p => `<option value="${p.name}" ${s.project === p.name ? 'selected' : ''}>${p.name}</option>`).join('');
         return `<select onchange="updateSpecialValue('${s.id}','project',this.value)">${opts}</select>`;
+    }
+    if (s.type === 'workday_on_holiday') {
+        return `<select onchange="updateSpecialValue('${s.id}','project',this.value)">${opts}</select>
+            <input type="number" step="0.25" placeholder="Horas" value="${s.hours||''}" style="width:85px"
+                oninput="updateSpecialValue('${s.id}','hours',parseFloat(this.value)||0)"/>`;
+    }
+    if (s.type === 'overtime') {
+        return `<select onchange="updateSpecialValue('${s.id}','project',this.value)">${opts}</select>
+            <input type="number" step="0.25" placeholder="Horas extra" value="${s.hours||''}" style="width:95px"
+                oninput="updateSpecialValue('${s.id}','hours',parseFloat(this.value)||0)"/>`;
     }
     return '';
 }
 
 function updateSpecialType(id, value) {
     const s = specials.find(x => x.id === id);
-    if (s) { 
-        s.type = value; 
-        renderSpecials();
-        // Forzamos el recálculo al cambiar el tipo (ej. de Holiday a 100% Proyecto)
-        generatePreview(); 
-    }
+    if (s) { s.type = value; renderSpecials(); if (s.day !== '') generatePreview(); }
 }
 
 function updateSpecialValue(id, field, value) {
     const s = specials.find(x => x.id === id);
-    if (s) {
-        s[field] = value;
-        // Si el campo es el día o las horas/proyecto, recalculamos la previsualización
-        if (s.day !== "") {
-            generatePreview();
-        }
-    }
+    if (s) { s[field] = value; if (s.day !== '') generatePreview(); }
 }
 
 function removeSpecial(id) {
     specials = specials.filter(s => s.id !== id);
-    renderSpecials();
-    generatePreview(); // Recalcular al eliminar para liberar las horas
+    renderSpecials(); generatePreview();
 }
 
 function syncSpecialSelectors() {
     specials.forEach(s => {
-        if (s.type === 'fullproject') {
-            const container = document.getElementById(`extra-${s.id}`);
-            if (container) container.innerHTML = renderSpecialExtra(s);
+        if (['fullproject','workday_on_holiday','overtime'].includes(s.type)) {
+            const c = document.getElementById(`extra-${s.id}`);
+            if (c) c.innerHTML = renderSpecialExtra(s);
         }
     });
-    // Al sincronizar (por ejemplo si cambió un nombre de proyecto), actualizamos vista
     generatePreview();
 }
 
-// --- CORE CALCULATION ENGINE v1.6 (Fixed Full Project Display) ---
 function calculateFinalData() {
     const year = parseInt(document.getElementById('year').value);
     const month = parseInt(document.getElementById('month').value);
     const hpd = parseFloat(document.getElementById('hoursPerDay').value) || 8;
     const daysInMonth = new Date(year, month, 0).getDate();
     const holidayList = document.getElementById('custom-holidays').value.split(',').map(d => parseInt(d.trim())).filter(d => !isNaN(d));
-
     const specialMap = {};
-    specials.forEach(s => { if(s.day) specialMap[s.day] = s; });
+    specials.forEach(s => { if (s.day) specialMap[parseInt(s.day)] = s; });
 
     let workDays = [];
-    let altroRow = { name: "Altro/Otros", days: {}, total: 0 };
+    let altroRow = { name: 'Altro/Otros', days: {}, total: 0 };
     let hasAltro = false;
+    let overtimeMap = {};
 
-    // 1. Identificar disponibilidad y días especiales
     for (let d = 1; d <= daysInMonth; d++) {
         const date = new Date(year, month - 1, d);
         const isWeekend = (date.getDay() === 0 || date.getDay() === 6);
         const isOfficialHoli = holidayList.includes(d);
         const sp = specialMap[d];
 
-        if (isWeekend || isOfficialHoli || (sp && sp.type === 'holiday')) {
-            if ((sp && sp.type === 'holiday') || isOfficialHoli) {
-                altroRow.days[d] = hpd;
-                altroRow.total += hpd;
-                hasAltro = true;
+        if (isWeekend) {
+            if (sp && sp.type === 'workday_on_holiday') workDays.push(d);
+        } else if (isOfficialHoli || (sp && sp.type === 'holiday')) {
+            if (sp && sp.type === 'workday_on_holiday') {
+                workDays.push(d);
+            } else {
+                altroRow.days[d] = hpd; altroRow.total += hpd; hasAltro = true;
             }
         } else {
             workDays.push(d);
             if (sp && sp.type === 'permit') {
-                altroRow.days[d] = roundToQuarter(Math.min(sp.hours, hpd));
-                altroRow.total += altroRow.days[d];
-                hasAltro = true;
+                altroRow.days[d] = roundQ(Math.min(sp.hours, hpd));
+                altroRow.total += altroRow.days[d]; hasAltro = true;
             }
         }
     }
 
-    const poolDayAvail = {}; 
-    const forcedProjectMap = {}; 
+    const poolDayAvail = {}, forcedProjectMap = {}, workedHolidayMap = {};
     workDays.forEach(d => {
         const sp = specialMap[d];
         if (sp && sp.type === 'fullproject') {
-            forcedProjectMap[d] = sp.project;
-            poolDayAvail[d] = 0; // Se saca del pool porcentual
+            forcedProjectMap[d] = sp.project; poolDayAvail[d] = 0;
+        } else if (sp && sp.type === 'workday_on_holiday') {
+            workedHolidayMap[d] = { project: sp.project, hours: roundQ(sp.hours || hpd) };
+            poolDayAvail[d] = 0;
+        } else if (sp && sp.type === 'overtime') {
+            const pName = sp.project;
+            if (!overtimeMap[pName]) overtimeMap[pName] = {};
+            overtimeMap[pName][d] = roundQ(sp.hours || 0);
+            poolDayAvail[d] = Math.max(0, hpd - (altroRow.days[d] || 0));
         } else {
-            const permitHours = (altroRow.days[d] || 0);
-            poolDayAvail[d] = Math.max(0, hpd - permitHours);
+            poolDayAvail[d] = Math.max(0, hpd - (altroRow.days[d] || 0));
         }
     });
 
     const totalPoolHours = Object.values(poolDayAvail).reduce((a, b) => a + b, 0);
+    const totalPct = projects.reduce((s, p) => s + (p.pct || 0), 0);
+    const activeProjects = projects.filter(p => p.name.trim() !== '' && (p.pct || 0) > 0);
 
-    // 2. Distribución por proyecto
-    let finalResult = projects.filter(p => p.name.trim() !== "").map(p => {
-        const row = { name: p.name, days: {}, total: 0 };
-        const userPct = (p.pct || 0) / 100;
-        const targetMonthly = roundToQuarter(totalPoolHours * userPct);
+    const targets = {}, accumulated = {};
+    activeProjects.forEach(p => { targets[p.name] = roundQ(totalPoolHours * (p.pct / 100)); accumulated[p.name] = 0; });
 
-        let allocatedSoFar = 0;
-        let validDaysForAdj = [];
+    const dayAllocations = {};
+    const poolDays = workDays.filter(d => !forcedProjectMap[d] && !workedHolidayMap[d] && poolDayAvail[d] > 0);
 
-        workDays.forEach((d) => {
-            // PRIORIDAD: Si el día está forzado para ESTE proyecto
-            if (forcedProjectMap[d] === p.name) {
-                const permitH = (specialMap[d] && specialMap[d].type === 'permit') ? roundToQuarter(specialMap[d].hours) : 0;
-                row.days[d] = hpd - permitH;
-            } 
-            // Si hay horas disponibles en el pool y el proyecto tiene %
-            else if (poolDayAvail[d] > 0 && userPct > 0) {
-                let share = roundToQuarter(targetMonthly * (poolDayAvail[d] / totalPoolHours));
-                row.days[d] = share;
-                allocatedSoFar += share;
-                validDaysForAdj.push(d);
-            } else {
-                row.days[d] = "";
+    poolDays.forEach((d, dayIndex) => {
+        const available = poolDayAvail[d];
+        const remaining = poolDays.length - dayIndex - 1;
+        dayAllocations[d] = {};
+        const pending = activeProjects.filter(p => targets[p.name] - accumulated[p.name] > 0.01);
+        if (pending.length === 0) return;
+        let rawShares = {}, rawTotal = 0;
+        pending.forEach(p => {
+            const stillNeeded = targets[p.name] - accumulated[p.name];
+            const avgPerDay = stillNeeded / (remaining + 1);
+            let share = roundQ(avgPerDay * (0.5 + Math.random()));
+            share = Math.max(0.25, Math.min(share, stillNeeded));
+            rawShares[p.name] = share; rawTotal += share;
+        });
+        if (rawTotal === 0) return;
+        let finalShares = {}, finalTotal = 0;
+        pending.forEach(p => {
+            const stillNeeded = targets[p.name] - accumulated[p.name];
+            let scaled = roundQ((rawShares[p.name] / rawTotal) * available);
+            scaled = Math.min(scaled, stillNeeded); scaled = Math.max(0, scaled);
+            finalShares[p.name] = scaled; finalTotal += scaled;
+        });
+        let diff = roundQ(available - finalTotal);
+        if (Math.abs(diff) >= 0.25 && pending.length > 0) {
+            const biggest = pending.reduce((a, b) => (targets[a.name] - accumulated[a.name]) > (targets[b.name] - accumulated[b.name]) ? a : b);
+            const stillNeeded = targets[biggest.name] - accumulated[biggest.name];
+            finalShares[biggest.name] = Math.max(0, roundQ(Math.min((finalShares[biggest.name] || 0) + diff, stillNeeded)));
+        }
+        pending.forEach(p => {
+            if ((finalShares[p.name] || 0) > 0) {
+                dayAllocations[d][p.name] = finalShares[p.name];
+                accumulated[p.name] += finalShares[p.name];
             }
         });
-
-        // Ajuste de redondeo mensual
-        if (validDaysForAdj.length > 0 && userPct > 0) {
-            let diff = targetMonthly - allocatedSoFar;
-            for (let i = validDaysForAdj.length - 1; i >= 0; i--) {
-                let dIdx = validDaysForAdj[i];
-                let currentVal = parseFloat(row.days[dIdx]) || 0;
-                if (currentVal + diff >= 0) {
-                    row.days[dIdx] = roundToQuarter(currentVal + diff);
-                    diff = 0; break;
-                } else {
-                    diff += currentVal;
-                    row.days[dIdx] = 0;
-                }
+        if (Math.abs(totalPct - 100) < 0.01) {
+            let daySum = Object.values(dayAllocations[d]).reduce((a, b) => a + b, 0);
+            let dayDiff = roundQ(available - daySum);
+            if (Math.abs(dayDiff) >= 0.25) {
+                const keys = Object.keys(dayAllocations[d]);
+                if (keys.length > 0) dayAllocations[d][keys[0]] = roundQ((dayAllocations[d][keys[0]] || 0) + dayDiff);
             }
         }
+    });
+
+    if (poolDays.length > 0) {
+        const lastDay = poolDays[poolDays.length - 1];
+        activeProjects.forEach(p => {
+            const residual = roundQ(targets[p.name] - accumulated[p.name]);
+            if (Math.abs(residual) >= 0.25) {
+                dayAllocations[lastDay][p.name] = roundQ((dayAllocations[lastDay][p.name] || 0) + residual);
+                accumulated[p.name] += residual;
+            }
+        });
+        if (Math.abs(totalPct - 100) < 0.01) {
+            const available = poolDayAvail[lastDay];
+            let daySum = Object.values(dayAllocations[lastDay]).reduce((a, b) => a + b, 0);
+            let dayDiff = roundQ(available - daySum);
+            if (Math.abs(dayDiff) >= 0.25) {
+                const keys = Object.keys(dayAllocations[lastDay]);
+                if (keys.length > 0) dayAllocations[lastDay][keys[0]] = roundQ((dayAllocations[lastDay][keys[0]] || 0) + dayDiff);
+            }
+        }
+    }
+
+    let finalResult = activeProjects.map(p => {
+        const row = { name: p.name, days: {}, total: 0 };
+        workDays.forEach(d => {
+            if (forcedProjectMap[d] === p.name) {
+                const permitH = (specialMap[d] && specialMap[d].type === 'permit') ? roundQ(specialMap[d].hours) : 0;
+                row.days[d] = hpd - permitH;
+            } else if (workedHolidayMap[d] && workedHolidayMap[d].project === p.name) {
+                row.days[d] = workedHolidayMap[d].hours;
+            } else if (dayAllocations[d] && dayAllocations[d][p.name]) {
+                row.days[d] = dayAllocations[d][p.name];
+            } else {
+                row.days[d] = '';
+            }
+        });
+        row.total = Object.values(row.days).reduce((a, b) => a + (parseFloat(b) || 0), 0);
         return row;
     });
 
-    // 3. Revisión de Integridad Diaria (Para no dejar huecos)
-    workDays.forEach(d => {
-        // Si es un día de proyecto forzado, ya está asignado arriba
-        if (forcedProjectMap[d]) return;
-
-        const limit = poolDayAvail[d];
-        let currentDailySum = 0;
-        finalResult.forEach(p => { currentDailySum += (parseFloat(p.days[d]) || 0); });
-
-        let diff = limit - currentDailySum;
-        if (Math.abs(diff) >= 0.25) {
-            let targetProj = finalResult
-                .sort((a, b) => (parseFloat(b.days[d]) || 0) - (parseFloat(a.days[d]) || 0))[0];
-
-            if (targetProj) {
-                const newVal = (parseFloat(targetProj.days[d]) || 0) + diff;
-                targetProj.days[d] = roundToQuarter(Math.max(0, newVal));
-            }
-        }
-    });
-
-    // 4. Totales finales
-    finalResult.forEach(row => {
-        row.total = Object.values(row.days).reduce((a, b) => a + (parseFloat(b) || 0), 0);
-    });
-
-    finalResult = finalResult.filter(r => r.total > 0);
+    finalResult = finalResult.filter(r => r.total > 0 && (projects.find(p => p.name === r.name)?.pct || 0) > 0);
     if (hasAltro && altroRow.total > 0) finalResult.push(altroRow);
 
-    return { finalResult, daysInMonth, month, year };
+    const overtimeProjects = Object.keys(overtimeMap);
+    if (overtimeProjects.length > 0) {
+        const overtimeRow = { name: 'Horas extra', days: {}, total: 0, isOvertime: true };
+        workDays.forEach(d => {
+            let dayOT = 0;
+            overtimeProjects.forEach(pName => { if (overtimeMap[pName][d]) dayOT += overtimeMap[pName][d]; });
+            if (dayOT > 0) { overtimeRow.days[d] = dayOT; overtimeRow.total += dayOT; }
+        });
+        if (overtimeRow.total > 0) finalResult.push(overtimeRow);
+    }
+
+    return { finalResult, daysInMonth, month, year, workDays };
 }
 
 function generatePreview() {
-    // Validamos antes de calcular para evitar inconsistencias
     if (!runValidation()) return;
-
-    // Forzamos el recálculo para obtener los datos más recientes
     const { finalResult, daysInMonth } = calculateFinalData();
-    
     if (finalResult.length === 0) {
-        document.getElementById('preview-box').innerHTML = "";
+        document.getElementById('preview-box').innerHTML = '';
         document.getElementById('excel-dl').style.display = 'none';
         return;
     }
-
     let html = '<table><thead><tr><th>Actividad</th>';
-    for(let d=1; d<=daysInMonth; d++) html += `<th>${d}</th>`;
+    for (let d = 1; d <= daysInMonth; d++) html += `<th>${d}</th>`;
     html += '<th>Total</th></tr></thead><tbody>';
-
     finalResult.forEach(r => {
-        const isAltro = r.name === "Altro/Otros";
-        html += `<tr class="${isAltro ? 'altro-row' : ''}"><td><strong>${r.name}</strong></td>`;
-        for(let d=1; d<=daysInMonth; d++) {
-            const val = r.days[d] || "";
-            html += `<td>${val}</td>`;
-        }
+        const isAltro = r.name === 'Altro/Otros';
+        const isOT = r.isOvertime;
+        html += `<tr class="${isAltro ? 'altro-row' : isOT ? 'overtime-row' : ''}"><td><strong>${r.name}</strong></td>`;
+        for (let d = 1; d <= daysInMonth; d++) html += `<td>${r.days[d] || ''}</td>`;
         html += `<td><strong>${r.total.toFixed(2)}</strong></td></tr>`;
     });
-
     document.getElementById('preview-box').innerHTML = html + '</tbody></table>';
     document.getElementById('excel-dl').style.display = 'inline-block';
-    showNotification("Vista previa actualizada.", "ok");
+    showNotification('Vista previa actualizada.', 'ok');
 }
-
 
 function exportToExcel() {
     const { finalResult, year, month, daysInMonth } = calculateFinalData();
-    const headers = ["Actividad", ...Array.from({length:daysInMonth}, (_,i)=>i+1), "Total"];
+    const headers = ['Actividad', ...Array.from({length: daysInMonth}, (_, i) => i + 1), 'Total'];
     const rows = [headers];
     finalResult.forEach(r => {
         const row = [r.name];
-        for(let d=1; d<=daysInMonth; d++) row.push(r.days[d] || null);
+        for (let d = 1; d <= daysInMonth; d++) row.push(r.days[d] || null);
         row.push(r.total);
         rows.push(row);
     });
     const ws = XLSX.utils.aoa_to_sheet(rows);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Reporte");
-    XLSX.writeFile(wb, `Timesheet_${months[month-1]}_${year}.xlsx`);
+    XLSX.utils.book_append_sheet(wb, ws, 'Reporte');
+    XLSX.writeFile(wb, `Timesheet_${months[month - 1]}_${year}.xlsx`);
 }
 
-function showNotification(m, c) { 
-    const e = document.getElementById('msg'); e.textContent = m; e.className = 'msg ' + c; e.style.display = 'block'; 
+function showNotification(m, c) {
+    const e = document.getElementById('msg'); e.textContent = m; e.className = 'msg ' + c; e.style.display = 'block';
 }
 function hideNotification() { document.getElementById('msg').style.display = 'none'; }
 
-// Init
-addProject("Proyecto 1", 100);
+function addProject(selectedCode = '', pct = 0) {
+    const catalog = getProjectsForUser();
+    const id = 'p' + Date.now();
+    const match = catalog.find(p => p.code === selectedCode) || catalog[0];
+    projects.push({ id, code: match.code, name: `${match.code} - ${match.name}`, pct });
+    renderProjects(); runValidation();
+}
+
+function renderProjects() {
+    const catalog = getProjectsForUser();
+    const list = document.getElementById('projects-list');
+    list.innerHTML = projects.map(p => `
+        <div class="project-row" id="row-${p.id}">
+            <select onchange="updateProjectData('${p.id}','code',this.value)">
+                ${catalog.map(c => `<option value="${c.code}" ${p.code === c.code ? 'selected' : ''}>${c.code} - ${c.name}</option>`).join('')}
+            </select>
+            <input type="number" placeholder="%" value="${p.pct}" style="width:80px"
+                oninput="updateProjectData('${p.id}','pct',parseFloat(this.value)||0)"/>
+            <button class="remove-btn" onclick="removeProject('${p.id}')">✕ Eliminar</button>
+        </div>`).join('');
+}
+
+addProject();
 </script>
 </body>
 </html>
