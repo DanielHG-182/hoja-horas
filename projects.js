@@ -21,5 +21,6 @@ window.PROJECT_CATALOG = [
   { "code": "EU-MINDS", "name": "EU-MINDS", "users": [] },
   { "code": "VOICE", "name": "VOICE", "users": [] },
   { "code": "FashionSkills4Better", "name": "FashionSkills4Better (inizia a maggio)", "users": [] },
-  { "code": "Ospitalità Italiana", "name": "Ospitalità Italiana", "users": [] }
+  { "code": "Ospitalità Italiana", "name": "Ospitalità Italiana", "users": [] },
+  { "code": "Altro", "name": "Altro", "users": [] }
 ];
